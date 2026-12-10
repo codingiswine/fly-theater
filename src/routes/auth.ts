@@ -289,9 +289,10 @@ authRouter.post('/signup', asyncHandler(async (req, res) => {
 }));
 
 // 로그인 필요 페이지에서 넘어온 next는 우리 서버 내부 경로일 때만 신뢰한다.
-// (예: "//evil.com"이나 "https://evil.com" 같은 오픈 리다이렉트 방지)
+// (예: "//evil.com"·"/\evil.com"·"https://evil.com" 같은 오픈 리다이렉트 방지 —
+// 브라우저는 "/\"를 "//"처럼 해석한다)
 function safeNext(value: unknown): string | null {
-  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : null;
+  return typeof value === 'string' && /^\/(?![\/\\])/.test(value) ? value : null;
 }
 
 authRouter.get('/login', (req, res) => {

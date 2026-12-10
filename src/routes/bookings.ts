@@ -156,6 +156,9 @@ async function validateOrder(
     DISABLED: Number(rawCounts.disabledCount) || 0,
   };
   const totalTickets = counts.ADULT + counts.TEEN + counts.SENIOR + counts.DISABLED;
+  if (Object.values(counts).some((n) => !Number.isInteger(n) || n < 0)) {
+    return { ok: false, status: 400, error: '관람 인원이 올바르지 않습니다.' };
+  }
 
   if (seats.length === 0 || totalTickets === 0) {
     return { ok: false, status: 400, error: '관람인원과 좌석을 선택해주세요.' };
@@ -216,7 +219,7 @@ bookingsRouter.get('/showtimes/:id/checkout', requireLogin, asyncHandler(async (
     disabledCount: q.disabledCount,
   });
   if (!check.ok) {
-    return res.status(check.status).send(check.error);
+    return res.status(check.status).type('text/plain').send(check.error);
   }
 
   const { showtime, seats, counts, prices, totalPrice } = check;
@@ -271,7 +274,7 @@ bookingsRouter.post('/showtimes/:id/pay', requireLogin, asyncHandler(async (req,
     disabledCount,
   });
   if (!check.ok) {
-    return res.status(check.status).send(check.error);
+    return res.status(check.status).type('text/plain').send(check.error);
   }
   // 체크박스는 화면에서도 막지만, 폼을 직접 만들어 보내는 경우까지 막으려면
   // 서버에서 동의 여부를 한 번 더 확인해야 한다.

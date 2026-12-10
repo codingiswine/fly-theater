@@ -511,6 +511,15 @@ describe('booking flow', () => {
     expect(res.headers.location).toBe('/movies');
   });
 
+  test.each(['//evil.example.com', '/\\evil.example.com'])('next=%s 처럼 다른 호스트로 해석되는 경로도 무시한다', async (next) => {
+    const username = `user1${rand()}`;
+    const agent = request.agent(app);
+    await signup(username);
+    const res = await agent.post('/login').send({ username, password: VALID_PASSWORD, next });
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/movies');
+  });
+
   test('로그인한 사용자는 좌석을 예매할 수 있다', async () => {
     const username = `user1${rand()}`;
     const agent = request.agent(app);
@@ -879,6 +888,30 @@ describe('booking flow', () => {
     });
     expect(res.status).toBe(400);
     expect(await prisma.booking.findFirst({ where: { showtimeId, seatLabel: 'Z99' } })).toBeNull();
+  });
+
+  test('좌석 번호에 넣은 HTML은 에러 응답에서 실행되지 않는다(평문 응답)', async () => {
+    const username = `user1${rand()}`;
+    const agent = request.agent(app);
+    await signup(username);
+    await agent.post('/login').send({ username, password: VALID_PASSWORD });
+
+    const payload = encodeURIComponent('<img src=x onerror=alert(1)>');
+    const res = await agent.get(`/showtimes/${payShowtimeId}/checkout?seats=${payload}&adultCount=1`);
+    expect(res.status).toBe(400);
+    expect(res.headers['content-type']).toMatch(/^text\/plain/);
+  });
+
+  test('관람 인원이 음수거나 정수가 아니면 400을 돌려준다', async () => {
+    const username = `user1${rand()}`;
+    const agent = request.agent(app);
+    await signup(username);
+    await agent.post('/login').send({ username, password: VALID_PASSWORD });
+
+    for (const q of ['adultCount=2&teenCount=-1', 'adultCount=1.5']) {
+      const res = await agent.get(`/showtimes/${payShowtimeId}/checkout?seats=A1&${q}`);
+      expect(res.status).toBe(400);
+    }
   });
 
   test('결제 페이지는 선택한 좌석과 결제 금액을 보여준다', async () => {
