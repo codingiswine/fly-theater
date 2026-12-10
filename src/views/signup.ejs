@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<%- include('partials/head') %>
+<body>
+<%- include('partials/nav') %>
+<div class="auth-box">
+<h1>회원가입</h1>
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+<form action="/signup" method="post" id="signupForm">
+  <div style="display:flex; gap:6px;">
+    <input type="text" name="username" id="username" placeholder="아이디" required style="flex:1"
+      value="<%= formValues.username %>"
+      class="<%= duplicateField === 'username' ? 'field-error' : '' %>" />
+    <button type="button" id="checkUsernameBtn" style="white-space:nowrap;">중복확인</button>
+  </div>
+  <p id="usernameStatus" style="margin:0; font-size:0.85rem;"></p>
+
+  <div style="display:flex; gap:6px; align-items:center;">
+    <select id="phonePrefix" required style="flex:0 0 76px;">
+      <option value="010" <%= formValues.phonePrefix === '010' ? 'selected' : '' %>>010</option>
+      <option value="011" <%= formValues.phonePrefix === '011' ? 'selected' : '' %>>011</option>
+      <option value="016" <%= formValues.phonePrefix === '016' ? 'selected' : '' %>>016</option>
+      <option value="017" <%= formValues.phonePrefix === '017' ? 'selected' : '' %>>017</option>
+      <option value="018" <%= formValues.phonePrefix === '018' ? 'selected' : '' %>>018</option>
+      <option value="019" <%= formValues.phonePrefix === '019' ? 'selected' : '' %>>019</option>
+    </select>
+    <span>-</span>
+    <input type="text" id="phoneMid" inputmode="numeric" maxlength="4" pattern="\d{3,4}"
+      placeholder="1234" required style="flex:1; min-width:0;" value="<%= formValues.phoneMid %>"
+      class="<%= duplicateField === 'phone' ? 'field-error' : '' %>" />
+    <span>-</span>
+    <input type="text" id="phoneLast" inputmode="numeric" maxlength="4" pattern="\d{4}"
+      placeholder="5678" required style="flex:1; min-width:0;" value="<%= formValues.phoneLast %>"
+      class="<%= duplicateField === 'phone' ? 'field-error' : '' %>" />
+  </div>
+
+  <div style="display:flex; gap:6px; align-items:center;">
+    <input type="text" id="emailLocal" placeholder="이메일" required style="flex:1; min-width:0;"
+      value="<%= formValues.emailLocal %>"
+      class="<%= duplicateField === 'email' ? 'field-error' : '' %>" />
+    <span>@</span>
+    <select id="emailDomainSelect" style="flex:1; min-width:0;">
+      <option value="custom" <%= formValues.emailDomain === 'custom' ? 'selected' : '' %>>직접입력</option>
+      <option value="naver.com" <%= formValues.emailDomain === 'naver.com' ? 'selected' : '' %>>naver.com</option>
+      <option value="gmail.com" <%= formValues.emailDomain === 'gmail.com' ? 'selected' : '' %>>gmail.com</option>
+      <option value="daum.net" <%= formValues.emailDomain === 'daum.net' ? 'selected' : '' %>>daum.net</option>
+      <option value="hanmail.net" <%= formValues.emailDomain === 'hanmail.net' ? 'selected' : '' %>>hanmail.net</option>
+      <option value="nate.com" <%= formValues.emailDomain === 'nate.com' ? 'selected' : '' %>>nate.com</option>
+    </select>
+  </div>
+  <input type="text" id="emailDomainCustom" placeholder="도메인 입력 (예: gmail.com)" required
+    value="<%= formValues.emailDomainCustom %>" />
+
+  <input type="password" name="password" id="password" placeholder="비밀번호 (영문+숫자+특수문자 8자 이상)" required />
+  <input type="password" name="passwordConfirm" placeholder="비밀번호 확인" required />
+  <p id="passwordStatus" class="error" style="display:none; margin:0;"></p>
+  <input type="hidden" name="phone" id="phoneHidden" />
+  <input type="hidden" name="email" id="emailHidden" />
+  <button type="submit" id="submitBtn">가입하기</button>
+</form>
+<p>이미 계정이 있으신가요? <a href="/login">로그인</a></p>
+</div>
+<script>
+  var usernameInput = document.getElementById('username');
+  var checkBtn = document.getElementById('checkUsernameBtn');
+  var statusEl = document.getElementById('usernameStatus');
+  var usernameVerified = false;
+  var USERNAME_PATTERN = /^(?=.*[A-Za-z])[A-Za-z0-9]{5,}$/;
+
+  usernameInput.addEventListener('input', function () {
+    usernameVerified = false;
+    statusEl.textContent = '';
+  });
+
+  checkBtn.addEventListener('click', function () {
+    var username = usernameInput.value.trim();
+    if (!username) {
+      statusEl.style.color = '#c0392b';
+      statusEl.textContent = '아이디를 입력해주세요.';
+      return;
+    }
+    if (!USERNAME_PATTERN.test(username)) {
+      statusEl.style.color = '#c0392b';
+      statusEl.textContent = '아이디는 문자를 포함해 다섯 글자 이상으로 만들어주세요.';
+      usernameVerified = false;
+      return;
+    }
+    fetch('/signup/check-username?username=' + encodeURIComponent(username))
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (data.available) {
+          statusEl.style.color = '#2e7d32';
+          statusEl.textContent = '사용 가능한 아이디입니다.';
+          usernameVerified = true;
+        } else {
+          statusEl.style.color = '#c0392b';
+          statusEl.textContent = '이미 사용 중인 아이디입니다.';
+          usernameVerified = false;
+        }
+      });
+  });
+
+  var emailDomainSelect = document.getElementById('emailDomainSelect');
+  var emailDomainCustom = document.getElementById('emailDomainCustom');
+  var emailLocal = document.getElementById('emailLocal');
+
+  function updateEmailMode() {
+    var isCustom = emailDomainSelect.value === 'custom';
+    emailDomainCustom.style.display = isCustom ? '' : 'none';
+    emailDomainCustom.required = isCustom;
+  }
+  emailDomainSelect.addEventListener('change', updateEmailMode);
+  updateEmailMode();
+
+  var PASSWORD_PATTERN = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/;
+  var passwordInput = document.getElementById('password');
+  var passwordStatus = document.getElementById('passwordStatus');
+
+  document.getElementById('signupForm').addEventListener('submit', function (e) {
+    if (!USERNAME_PATTERN.test(usernameInput.value.trim())) {
+      e.preventDefault();
+      statusEl.style.color = '#c0392b';
+      statusEl.textContent = '아이디는 문자를 포함해 다섯 글자 이상으로 만들어주세요.';
+      usernameInput.focus();
+      return;
+    }
+    if (!usernameVerified) {
+      e.preventDefault();
+      statusEl.style.color = '#c0392b';
+      statusEl.textContent = '아이디 중복확인을 해주세요.';
+      usernameInput.focus();
+      return;
+    }
+
+    if (!PASSWORD_PATTERN.test(passwordInput.value)) {
+      e.preventDefault();
+      passwordStatus.textContent = '비밀번호는 영문, 숫자, 특수문자를 포함해 8자 이상이어야 합니다.';
+      passwordStatus.style.display = '';
+      passwordInput.focus();
+      return;
+    }
+    passwordStatus.style.display = 'none';
+
+    var prefix = document.getElementById('phonePrefix').value;
+    var mid = document.getElementById('phoneMid').value.trim();
+    var last = document.getElementById('phoneLast').value.trim();
+    document.getElementById('phoneHidden').value = prefix + '-' + mid + '-' + last;
+
+    var local = emailLocal.value.trim();
+    var isCustom = emailDomainSelect.value === 'custom';
+    var domain = isCustom ? emailDomainCustom.value.trim() : emailDomainSelect.value;
+    document.getElementById('emailHidden').value = local + '@' + domain;
+  });
+</script>
+<%- include('partials/footer') %>
+</body>
+</html>

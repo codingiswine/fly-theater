@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<%- include('partials/head') %>
+<body>
+<%- include('partials/nav') %>
+<h1>고객센터</h1>
+<div class="card">
+  <p><strong>대표 전화</strong> 02-1234-5678 (평일 09:00 ~ 18:00)</p>
+  <p><strong>이메일</strong> support@flytheater.example.com</p>
+  <p><strong>위치</strong> 서울특별시 플라이구 활주로 100, 플라이타워 8층</p>
+</div>
+
+<h2 class="faq-title">자주 묻는 질문</h2>
+<div class="faq-list">
+  <details class="faq-item">
+    <summary>예매는 어떻게 하나요?</summary>
+    <p>로그인 후 영화 목록에서 예매하기를 누르고, 상영시간과 관람인원, 좌석을 선택하신 뒤 결제하기를 누르면 예매가 완료됩니다.</p>
+  </details>
+  <details class="faq-item">
+    <summary>예매를 취소하고 싶어요.</summary>
+    <p>마이페이지 - 결제내역 - 예매내역에서 예매 취소 버튼을 누르시면 예매를 취소할 수 있습니다.<br>단, 온라인 취소는 영화 상영시간 20분 전까지만 가능하며, 그 이후에는 현장에서만 취소할 수 있습니다.</p>
+  </details>
+  <details class="faq-item">
+    <summary>경로/우대 할인은 누가 받을 수 있나요?</summary>
+    <p>경로는 만 65세 이상 고객, 우대는 장애인·국가유공자 고객이 대상입니다. 좌석 선택 화면에서 인원수를 늘릴 때 자격 안내가 표시됩니다.</p>
+  </details>
+  <details class="faq-item">
+    <summary>회원가입 시 아이디/비밀번호 조건이 궁금해요.</summary>
+    <p>아이디는 영문을 하나 이상 포함해 5자 이상이면 되고(숫자를 섞어도 되고 안 섞어도 됩니다, 숫자만으로는 안 됩니다), 비밀번호는 영문·숫자·특수문자를 모두 포함해 8자 이상으로 만들어 주세요.</p>
+  </details>
+  <details class="faq-item">
+    <summary>상영시간표는 며칠까지 확인할 수 있나요?</summary>
+    <p>오늘을 포함해 7일간의 상영시간표를 영화별로 확인하실 수 있습니다.</p>
+  </details>
+</div>
+
+<%- include('partials/footer') %>
+</body>
+</html>

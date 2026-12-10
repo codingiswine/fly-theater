@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<%- include('partials/head') %>
+<body>
+<%- include('partials/nav') %>
+<h1>마이페이지</h1>
+
+<div class="mypage-tabs">
+  <a class="mypage-tab<%= tab === 'watched' ? ' active' : '' %>" href="/bookings?tab=watched">내가 본 영화</a>
+  <a class="mypage-tab<%= tab === 'payments' ? ' active' : '' %>" href="/bookings?tab=payments">결제내역</a>
+  <a class="mypage-tab<%= tab === 'diary' ? ' active' : '' %>" href="/bookings?tab=diary">나의 영화일기</a>
+  <a class="mypage-tab<%= tab === 'inquiry' ? ' active' : '' %>" href="/bookings?tab=inquiry">1:1 문의</a>
+  <a class="mypage-tab<%= tab === 'profile' ? ' active' : '' %>" href="/bookings?tab=profile">나의 정보관리</a>
+</div>
+
+<% if (tab === 'payments') { %>
+  <div class="mypage-subtabs">
+    <a class="mypage-subtab<%= sub !== 'cancelled' ? ' active' : '' %>" href="/bookings?tab=payments&sub=reserved">예매내역</a>
+    <a class="mypage-subtab<%= sub === 'cancelled' ? ' active' : '' %>" href="/bookings?tab=payments&sub=cancelled">취소내역</a>
+  </div>
+<% } %>
+
+<% if (tab === 'diary') { %>
+  <% watchedMovies.forEach(function(m) { %>
+    <% var review = reviewByMovie[m.id]; %>
+    <div class="card diary-card" id="diary-movie-<%= m.id %>">
+      <div class="booking-card-head">
+        <strong><%= m.title %></strong>
+        <button type="button" class="btn-secondary diary-toggle-btn" data-movie-id="<%= m.id %>"><%= review && review.diary ? '일기 수정' : '일기쓰기' %></button>
+      </div>
+      <% if (review && review.diary) { %>
+        <p class="diary-preview"><%= review.diary %></p>
+      <% } %>
+      <div class="diary-editor" style="display:none;">
+        <textarea class="diary-textarea" maxlength="2000" placeholder="오늘 본 영화에 대한 감상을 자유롭게 적어보세요."><%= review && review.diary ? review.diary : '' %></textarea>
+        <button type="button" class="btn-secondary diary-save-btn" data-movie-id="<%= m.id %>">저장</button>
+      </div>
+    </div>
+  <% }) %>
+  <% if (watchedMovies.length === 0) { %>
+    <p>아직 작성할 수 있는 영화 일기가 없습니다. 관람한 영화가 생기면 여기에 나타납니다.</p>
+  <% } %>
+<% } else if (tab === 'inquiry' || tab === 'profile') { %>
+  <p class="mypage-placeholder">준비 중입니다.</p>
+<% } else { %>
+  <% var showCancelBtn = tab === 'payments' && sub !== 'cancelled'; %>
+  <% bookings.forEach(function(b) { %>
+    <div class="card" id="booking-<%= b.id %>">
+      <div class="booking-card-head">
+        <strong><%= b.showtime.movie.title %></strong>
+        <% if (showCancelBtn) { %>
+          <button type="button" class="btn-secondary booking-cancel-btn" data-booking-id="<%= b.id %>">예매 취소</button>
+        <% } else if (tab === 'payments' && sub === 'cancelled') { %>
+          <span class="booking-cancelled-label">취소완료 · <%= new Date(b.cancelledAt).toLocaleDateString('ko-KR') %></span>
+        <% } else if (tab === 'watched') { %>
+          <span class="booking-watched-label">관람완료</span>
+        <% } %>
+      </div>
+      <p><%= b.showtime.theaterName %> · <%= new Date(b.showtime.startAt).toLocaleString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) %> · 좌석 <%= b.seatLabel %> · <%= categoryLabels[b.category] %> <%= b.price.toLocaleString() %>원</p>
+      <% if (b.reservationNo) { %>
+        <p class="booking-reservation-no">예매번호 <%= b.reservationNo %></p>
+      <% } %>
+      <% if (tab === 'watched') { %>
+        <% var review = reviewByMovie[b.showtime.movieId]; %>
+        <form class="review-form" data-movie-id="<%= b.showtime.movieId %>">
+          <div class="star-rating">
+            <% for (var i = 1; i <= 5; i++) { %>
+              <button type="button" class="star-btn<%= review && review.rating >= i ? ' filled' : '' %>" data-value="<%= i %>">★</button>
+            <% } %>
+          </div>
+          <input type="text" class="review-comment-input" maxlength="100" placeholder="한 줄 평을 남겨주세요" value="<%= review && review.comment ? review.comment : '' %>" />
+          <button type="button" class="btn-secondary review-save-btn">저장</button>
+        </form>
+      <% } %>
+    </div>
+  <% }) %>
+  <% if (bookings.length === 0) { %>
+    <p>
+      <% if (tab === 'watched') { %>본 영화가 없습니다.
+      <% } else if (sub === 'cancelled') { %>취소 내역이 없습니다.
+      <% } else { %>예매 내역이 없습니다.
+      <% } %>
+    </p>
+  <% } %>
+<% } %>
+
+<!-- 예매 취소 확인 팝업 -->
+<div id="cancelModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span>알림</span>
+      <button type="button" class="modal-close" data-modal="cancelModal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p>예매 취소 하시겠습니까?</p>
+    </div>
+    <button type="button" class="modal-confirm" id="cancelConfirmBtn">확인</button>
+  </div>
+</div>
+
+<script>
+  var cancelTargetId = null;
+
+  document.querySelectorAll('.modal-close').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.getElementById(btn.dataset.modal).style.display = 'none';
+    });
+  });
+
+  document.querySelectorAll('.booking-cancel-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      cancelTargetId = btn.dataset.bookingId;
+      document.querySelector('#cancelModal .modal-body p').textContent = '예매 취소 하시겠습니까?';
+      document.getElementById('cancelConfirmBtn').style.display = '';
+      document.getElementById('cancelModal').style.display = 'flex';
+    });
+  });
+
+  var cancelConfirmBtn = document.getElementById('cancelConfirmBtn');
+  if (cancelConfirmBtn) {
+    cancelConfirmBtn.addEventListener('click', function () {
+      if (!cancelTargetId) return;
+      fetch('/bookings/' + cancelTargetId + '/cancel', { method: 'POST' })
+        .then(function (res) {
+          if (res.ok) {
+            window.location.reload();
+            return;
+          }
+          return res.json().then(function (data) {
+            document.querySelector('#cancelModal .modal-body p').textContent = data.error || '취소에 실패했습니다.';
+            cancelConfirmBtn.style.display = 'none';
+          });
+        });
+    });
+  }
+
+  document.querySelectorAll('.review-form').forEach(function (form) {
+    var stars = form.querySelectorAll('.star-btn');
+    var selected = 0;
+    stars.forEach(function (btn) {
+      if (btn.classList.contains('filled')) selected = Number(btn.dataset.value);
+    });
+    stars.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        selected = Number(btn.dataset.value);
+        stars.forEach(function (s) { s.classList.toggle('filled', Number(s.dataset.value) <= selected); });
+      });
+    });
+    form.querySelector('.review-save-btn').addEventListener('click', function () {
+      fetch('/movies/' + form.dataset.movieId + '/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: selected, comment: form.querySelector('.review-comment-input').value }),
+      });
+    });
+  });
+
+  document.querySelectorAll('.diary-toggle-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var editor = btn.closest('.diary-card').querySelector('.diary-editor');
+      editor.style.display = editor.style.display === 'none' ? 'block' : 'none';
+    });
+  });
+
+  document.querySelectorAll('.diary-save-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var textarea = btn.closest('.diary-editor').querySelector('.diary-textarea');
+      fetch('/movies/' + btn.dataset.movieId + '/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ diary: textarea.value }),
+      }).then(function () { window.location.reload(); });
+    });
+  });
+</script>
+
+<%- include('partials/footer') %>
+</body>
+</html>
