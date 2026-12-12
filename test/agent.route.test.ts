@@ -46,4 +46,17 @@ describe('/api/agent', () => {
     const st = await agent.get('/api/agent/state');
     expect(st.body.history).toEqual([]);
   });
+
+  it('스냅샷과 함께 보내면 행동을 내보내고, 기록에 진행 설명이 남는다', async () => {
+    agentConfig.llm = async () => ({
+      text: null,
+      toolCalls: [{ id: 'n1', name: 'click', args: { ref: 1, note: '영화 목록으로 이동' } }],
+      usage: { input: 1, output: 1 },
+    });
+    const snapshot = { snapshotId: 's', path: '/movies/3', title: 't', elements: [{ ref: 1, kind: 'link', text: '홈', href: '/movies' }], text: '' };
+    const res = await agent.post('/api/agent/step').send({ message: '영화 목록 보여줘', path: '/movies/3', snapshot });
+    expect(res.body).toMatchObject({ type: 'action', action: { type: 'click', ref: 1, note: '영화 목록으로 이동' } });
+    const st = await agent.get('/api/agent/state');
+    expect(st.body.history).toContainEqual({ role: 'action', text: '영화 목록으로 이동' });
+  });
 });

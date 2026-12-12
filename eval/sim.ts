@@ -1,5 +1,5 @@
 import { prisma } from '../src/db';
-import { BrowserAction, Counts, Observation, Proposal, totalOf, ZERO_COUNTS } from '../src/agent/types';
+import { BrowserAction, Counts, Observation, Proposal, ZERO_COUNTS } from '../src/agent/types';
 
 export type Checkout = { showtimeId: number; counts: Counts; seats: string[] };
 
@@ -43,23 +43,7 @@ export class SimBrowser {
       return { ok: true, detail: `페이지 도착: ${this.path}`, path: this.path };
     }
     if (!seatPage) return { ok: false, detail: `좌석 페이지가 아니다: ${this.path}`, path: this.path };
-    if (a.type === 'set_counts') {
-      this.counts = a.counts;
-      this.selected = [];
-      return { ok: true, detail: `인원 입력 완료: ${JSON.stringify(a.counts)}`, path: this.path };
-    }
-    if (a.type === 'click_seats') {
-      const bad = a.seats.filter((s) => this.booked.has(s));
-      if (bad.length) return { ok: false, detail: `선택할 수 없는 좌석(이미 예매됨): ${bad.join(',')}`, path: this.path };
-      if (a.seats.length !== totalOf(this.counts)) return { ok: false, detail: '좌석 수와 인원이 다르다.', path: this.path };
-      this.selected = a.seats;
-      return { ok: true, detail: `좌석 선택 완료: ${a.seats.join(',')}`, path: this.path };
-    }
-    if (this.selected.length === 0 || this.selected.length !== totalOf(this.counts)) {
-      return { ok: false, detail: '좌석 선택이 끝나지 않았다.', path: this.path };
-    }
-    this.checkout = { showtimeId: Number(seatPage[1]), counts: this.counts, seats: this.selected };
-    this.path = `${this.path}/checkout`;
-    return { ok: true, detail: `페이지 도착: ${this.path}`, path: this.path };
+    // v2(화면 조작형)의 click은 평가 재작성 때 스냅샷을 만드는 시뮬레이터로 바꾼다. 지금은 컴파일만 유지한다.
+    return { ok: false, detail: `시뮬레이터가 아직 click을 지원하지 않는다: ref ${a.ref}`, path: this.path };
   }
 }

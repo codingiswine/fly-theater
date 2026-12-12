@@ -1,9 +1,10 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { asyncHandler } from '../middleware/asyncHandler';
 import { runStep } from '../agent/loop';
+import { BROWSER_ACTION_NAMES } from '../agent/tools';
 import { openaiLlm } from '../agent/llm';
 import { writeTrace } from '../agent/trace';
-import { AgentState, Llm, newState } from '../agent/types';
+import { AgentState, Llm, newState, normSnapshot } from '../agent/types';
 
 declare module 'express-session' {
   interface SessionData {
@@ -32,11 +33,20 @@ function apiLogin(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+// 패널이 페이지를 옮길 때마다 다시 그리는 대화. 브라우저 행동은 note(진행 설명) 한 줄로 보여 준다.
 function history(state?: AgentState) {
   if (!state) return [];
-  return state.messages.flatMap((m) =>
-    m.role === 'user' ? [{ role: 'user', text: m.content }] : m.role === 'assistant' && m.content ? [{ role: 'assistant', text: m.content }] : []
-  );
+  return state.messages.flatMap((m) => {
+    if (m.role === 'user') return [{ role: 'user', text: m.content }];
+    if (m.role !== 'assistant') return [];
+    const out = m.content ? [{ role: 'assistant', text: m.content }] : [];
+    for (const c of m.tool_calls ?? []) {
+      if (!BROWSER_ACTION_NAMES.has(c.function.name)) continue;
+      const note = String((JSON.parse(c.function.arguments || '{}') as { note?: unknown }).note ?? '');
+      if (note) out.push({ role: 'action', text: note });
+    }
+    return out;
+  });
 }
 
 agentRouter.get('/api/agent/state', apiLogin, (req, res) => {
@@ -55,7 +65,7 @@ agentRouter.post(
     const userId = req.session.userId!;
     if (limited(userId)) return res.status(429).json({ error: '요청이 많습니다. 잠시 후 다시 시도해 주세요.' });
 
-    const { message, observation, path } = req.body ?? {};
+    const { message, observation, path, snapshot } = req.body ?? {};
     if (typeof path !== 'string' || !path.startsWith('/')) return res.status(400).json({ error: 'path가 필요합니다.' });
     if (message !== undefined && (typeof message !== 'string' || message.length === 0 || message.length > MAX_MESSAGE)) {
       return res.status(400).json({ error: `메시지는 1~${MAX_MESSAGE}자여야 합니다.` });
@@ -68,7 +78,7 @@ agentRouter.post(
 
     const state = (req.session.agent ??= newState());
     agentConfig.llm ??= openaiLlm();
-    const out = await runStep(state, { message, observation: obs, path }, {
+    const out = await runStep(state, { message, observation: obs, path, snapshot: normSnapshot(snapshot) }, {
       llm: agentConfig.llm,
       now: new Date(),
       trace: (e) => writeTrace({ userId, ...e }),
