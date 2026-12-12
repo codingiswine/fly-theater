@@ -17,7 +17,8 @@ export const agentRouter = Router();
 export const agentConfig: { llm?: Llm } = {};
 
 const MAX_MESSAGE = 500;
-const PER_MINUTE = 20;
+// 화면 조작형이라 행동마다 관찰 요청이 한 번씩 온다(예매 한 번에 수십 회). 메시지 수가 아니라 요청 수 기준.
+const PER_MINUTE = 90;
 const hits = new Map<number, number[]>();
 // ponytail: 프로세스 메모리 기반 제한. 서버를 여러 대로 늘리면 Redis 등 공유 저장소로 옮긴다.
 function limited(userId: number) {
