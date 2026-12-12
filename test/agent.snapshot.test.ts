@@ -14,7 +14,7 @@ describe('agentSnapshot', () => {
       `${NAV}
       <aside class="movie-sidebar"><a class="movie-sidebar-item active" href="/movies/3?date=2026-12-13"><span>블랙 활주로</span></a></aside>
       <div class="date-strip"><a class="date-item selected" href="/movies/3?date=2026-12-13"><span>13</span> <span>토</span></a></div>
-      <a class="showtime-btn" href="/showtimes/10" data-start="x"><span class="showtime-time"> 19:30 </span><span class="showtime-seats"> 강남 · 9층 · 1관 · 80/84 </span></a>
+      <a class="showtime-btn" href="/showtimes/10" data-start="2026-12-13T10:30:00.000Z"><span class="showtime-time"> 19:30 </span><span class="showtime-seats"> 강남 · 9층 · 1관 · 80/84 </span></a>
       <a href="https://evil.example">외부</a><a href="//evil.example">외부2</a>
       ${FOOTER}`
     );
@@ -22,8 +22,8 @@ describe('agentSnapshot', () => {
     expect(s.path).toBe('/movies/3?date=2026-12-13');
     expect(s.elements).toEqual([
       { ref: 1, kind: 'link', text: '블랙 활주로', href: '/movies/3?date=2026-12-13', selected: true },
-      { ref: 2, kind: 'date_tab', text: '13 토', href: '/movies/3?date=2026-12-13', selected: true },
-      { ref: 3, kind: 'showtime', text: '19:30 강남 · 9층 · 1관 · 80/84', href: '/showtimes/10' },
+      { ref: 2, kind: 'date_tab', text: '2026-12-13 (13 토)', href: '/movies/3?date=2026-12-13', selected: true },
+      { ref: 3, kind: 'showtime', text: '2026-12-13 19:30 강남 · 9층 · 1관 · 80/84', href: '/showtimes/10' },
     ]);
     expect(doc.querySelector('[data-agent-ref="3"]')?.className).toBe('showtime-btn');
     expect(s.text).not.toContain('마이페이지');

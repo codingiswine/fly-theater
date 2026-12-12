@@ -8,6 +8,11 @@
   var SKIP = 'nav, header.brand, footer, #agentPanel, script, style, noscript, template';
   var PAYMENT = /^\/showtimes\/\d+\/(checkout|pay)/;
 
+  function ymd(d) {
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
   function squash(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
   function skipped(el) { return !!el.closest(SKIP); }
   // 숨긴 모달 등은 인라인 display:none이나 hidden 속성으로 가려진다(이 사이트의 방식).
@@ -75,6 +80,11 @@
         var card = el.closest('.movie-card');
         var img = card && card.querySelector('img[alt]');
         if (img) text = squash(img.getAttribute('alt').replace(/ 포스터$/, '')) + ' · ' + text;
+        // 날짜 탭은 "13 일"처럼 일(日)만 보인다. 오늘/내일을 헷갈리지 않게 전체 날짜를 붙인다.
+        var dm = kind === 'date_tab' && /[?&]date=(\d{4}-\d{2}-\d{2})/.exec(href);
+        if (dm) text = dm[1] + ' (' + text + ')';
+        var start = kind === 'showtime' && el.getAttribute('data-start');
+        if (start && !isNaN(Date.parse(start))) text = ymd(new Date(start)) + ' ' + text;
         var item = { kind: kind, text: text.slice(0, 100), href: href };
         if (el.classList.contains('selected') || el.classList.contains('active')) item.selected = true;
         add(el, item);
