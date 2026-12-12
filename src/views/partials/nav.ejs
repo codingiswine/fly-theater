@@ -30,6 +30,7 @@
   </div>
   <div class="nav-right">
     <% if (userId) { %>
+      <button type="button" id="agentToggle" class="agent-toggle">예매 에이전트</button>
       <a href="/bookings">마이페이지</a>
       <form action="/logout" method="post" style="margin:0">
         <button type="submit" style="padding:2px 8px">로그아웃</button>

@@ -1,0 +1,16 @@
+<link rel="stylesheet" href="/agent.css" />
+<aside id="agentPanel" class="agent-panel" hidden aria-label="예매 에이전트">
+  <div class="agent-head">
+    <strong>예매 에이전트</strong>
+    <div>
+      <button type="button" id="agentReset" class="agent-ghost">새 대화</button>
+      <button type="button" id="agentClose" class="agent-ghost" aria-label="닫기">&times;</button>
+    </div>
+  </div>
+  <div id="agentLog" class="agent-log" aria-live="polite"></div>
+  <form id="agentForm" class="agent-form">
+    <input id="agentInput" maxlength="500" autocomplete="off" placeholder="예: 역삼동인데 오늘 7시 이후 볼 영화?" />
+    <button type="submit">보내기</button>
+  </form>
+</aside>
+<script src="/agent.js"></script>
