@@ -53,6 +53,8 @@ model Showtime {
   id          Int       @id @default(autoincrement())
   movie       Movie     @relation(fields: [movieId], references: [id])
   movieId     Int
+  branch      Branch?   @relation(fields: [branchId], references: [id])
+  branchId    Int?
   theaterName String
   startAt     DateTime
   totalSeats  Int
@@ -61,6 +63,7 @@ model Showtime {
   checkoutAttempts CheckoutAttempt[]
 
   @@index([movieId, startAt])
+  @@index([branchId, startAt])
 }
 
 enum TicketCategory {
@@ -142,4 +145,13 @@ model MovieReview {
   updatedAt DateTime @updatedAt
 
   @@unique([userId, movieId])
+}
+
+model Branch {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  address   String
+  lat       Float
+  lng       Float
+  showtimes Showtime[]
 }

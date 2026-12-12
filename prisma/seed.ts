@@ -4,6 +4,14 @@ import bcrypt from 'bcrypt';
 const prisma = new PrismaClient();
 
 const DAYS_AHEAD = 7;
+// 서울 가상 지점. 좌표는 각 지역 대표 역 근처. 지점마다 상영 시각을 조금씩
+// 밀어서(offsetMin) "가까운 지점"에 따라 답이 달라지게 한다.
+const BRANCHES = [
+  { name: '강남', address: '서울특별시 강남구 (가상) 플라이로 1', lat: 37.4979, lng: 127.0276, offsetMin: 0 },
+  { name: '홍대', address: '서울특별시 마포구 (가상) 플라이로 2', lat: 37.5572, lng: 126.9245, offsetMin: 10 },
+  { name: '잠실', address: '서울특별시 송파구 (가상) 플라이로 3', lat: 37.5133, lng: 127.1001, offsetMin: 20 },
+  { name: '여의도', address: '서울특별시 영등포구 (가상) 플라이로 4', lat: 37.5216, lng: 126.9243, offsetMin: 30 },
+];
 const COLS = 14;
 const OCCUPANCY_RATIO = 0.1;
 // 로컬 시연용 더미 계정 비밀번호. 실제 서비스라면 시드에 두지 않을 값이지만,
@@ -183,6 +191,7 @@ async function main() {
   await prisma.booking.deleteMany();
   await prisma.showtime.deleteMany();
   await prisma.movie.deleteMany();
+  await prisma.branch.deleteMany();
 
   // Owns the randomly pre-filled seats below so the demo doesn't show every
   // hall as completely empty. Not meant to be logged into.
@@ -196,6 +205,12 @@ async function main() {
       passwordHash: await bcrypt.hash(Math.random().toString(36), 10),
     },
   });
+
+  const branches = [];
+  for (const b of BRANCHES) {
+    const { offsetMin, ...data } = b;
+    branches.push({ ...(await prisma.branch.create({ data })), offsetMin });
+  }
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -217,20 +232,25 @@ async function main() {
     });
 
     const showtimeData = [];
-    for (let dayOffset = 0; dayOffset < DAYS_AHEAD; dayOffset++) {
-      for (const hall of m.halls) {
-        for (const time of hall.times) {
-          const [hour, minute] = time.split(':').map(Number);
-          const startAt = new Date(today);
-          startAt.setDate(startAt.getDate() + dayOffset);
-          startAt.setHours(hour, minute, 0, 0);
-          showtimeData.push({
-            movieId: movie.id,
-            theaterName: hall.theaterName,
-            startAt,
-            totalSeats: m.totalSeats,
-            cols: COLS,
-          });
+    for (const branch of branches) {
+      for (let dayOffset = 0; dayOffset < DAYS_AHEAD; dayOffset++) {
+        for (const hall of m.halls) {
+          for (const time of hall.times) {
+            const [hour, minute] = time.split(':').map(Number);
+            const startAt = new Date(today);
+            startAt.setDate(startAt.getDate() + dayOffset);
+            startAt.setHours(hour, minute + branch.offsetMin, 0, 0);
+            showtimeData.push({
+              movieId: movie.id,
+              branchId: branch.id,
+              // 기존 화면이 theaterName을 그대로 보여 주므로 지점명을 앞에 붙여
+              // 화면 수정 없이 지점이 드러나게 한다.
+              theaterName: `${branch.name} · ${hall.theaterName}`,
+              startAt,
+              totalSeats: m.totalSeats,
+              cols: COLS,
+            });
+          }
         }
       }
     }
@@ -279,6 +299,7 @@ async function main() {
     const st = await prisma.showtime.create({
       data: {
         movieId: movie.id,
+        branchId: sample.branchId,
         theaterName: sample.theaterName,
         startAt,
         totalSeats: sample.totalSeats,
