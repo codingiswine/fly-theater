@@ -1,6 +1,6 @@
 import { prisma } from '../src/db';
 import { runServerTool } from '../src/agent/tools';
-import { newState } from '../src/agent/types';
+import { newState, Snapshot, ZERO_COUNTS } from '../src/agent/types';
 
 const day = (offset: number, h: number, m = 0) => {
   const d = new Date();
@@ -8,13 +8,18 @@ const day = (offset: number, h: number, m = 0) => {
   d.setHours(h, m, 0, 0);
   return d;
 };
-const ymd = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const onSeatPage = (showtimeId: number, booked: string[]): Snapshot => ({
+  snapshotId: 's',
+  path: `/showtimes/${showtimeId}`,
+  title: 't',
+  elements: [],
+  seatPage: { showtimeId, totalSeats: 84, cols: 14, booked, selected: [], counts: { ...ZERO_COUNTS }, error: '' },
+  text: '',
+});
 
 describe('server tools', () => {
   let branchId: number;
   let movieId: number;
-  let early: number;
   let late: number;
   const userIds: number[] = [];
 
@@ -25,7 +30,6 @@ describe('server tools', () => {
       data: { title: '에이전트 테스트 영화', genre: 'T', runningTimeMin: 100, ageRating: 'ALL', satisfactionPercent: 1, bookingRatePercent: 1, cumulativeViewers: '0' },
     });
     movieId = m.id;
-    early = (await prisma.showtime.create({ data: { movieId, branchId, theaterName: 't', startAt: day(1, 14), totalSeats: 84, cols: 14 } })).id;
     late = (await prisma.showtime.create({ data: { movieId, branchId, theaterName: 't', startAt: day(1, 20), totalSeats: 84, cols: 14 } })).id;
     const u = await prisma.user.create({ data: { username: `agt_${Date.now()}`, email: `agt_${Date.now()}@t.com`, phone: `010-9${Date.now() % 1000}-0000`, passwordHash: 'x' } });
     userIds.push(u.id);
@@ -33,7 +37,7 @@ describe('server tools', () => {
   });
 
   afterAll(async () => {
-    await prisma.booking.deleteMany({ where: { showtimeId: { in: [early, late] } } });
+    await prisma.booking.deleteMany({ where: { showtimeId: late } });
     await prisma.showtime.deleteMany({ where: { movieId } });
     await prisma.movie.delete({ where: { id: movieId } });
     await prisma.branch.delete({ where: { id: branchId } });
@@ -41,15 +45,22 @@ describe('server tools', () => {
     await prisma.$disconnect();
   });
 
-  it('list_showtimes는 after 이후 회차만 준다', async () => {
-    const r = (await runServerTool('list_showtimes', { branchId, date: ymd(day(1, 0)), after: '19:00' }, newState(), new Date())) as any[];
-    expect(r.map((s) => s.showtimeId)).toEqual([late]);
-    expect(r[0].freeSeats).toBe(83);
+  it('rank_seats는 현재 좌석 페이지 화면의 예매 좌석을 피한다', async () => {
+    const state = { ...newState(), snapshot: onSeatPage(late, ['C7']) };
+    const r = (await runServerTool('rank_seats', { count: 2, preference: 'center' }, state, new Date())) as any;
+    expect(r.showtimeId).toBe(late);
+    expect(r.options[0].seats).toEqual(['D7', 'D8']);
   });
 
-  it('rank_seats는 예매된 좌석을 피한다', async () => {
-    const r = (await runServerTool('rank_seats', { showtimeId: late, count: 2, preference: 'center' }, newState(), new Date())) as any;
-    expect(r.options[0].seats).toEqual(['D7', 'D8']);
+  it('rank_seats는 좌석 페이지가 아니면 에러', async () => {
+    const r = (await runServerTool('rank_seats', { count: 2, preference: 'center' }, newState(), new Date())) as any;
+    expect(r.error).toContain('좌석 페이지');
+  });
+
+  it('없앤 조회 도구는 모르는 도구다', async () => {
+    for (const name of ['list_showtimes', 'get_seat_map', 'get_movie_info']) {
+      expect(await runServerTool(name, {}, newState(), new Date())).toEqual({ error: `알 수 없는 도구: ${name}` });
+    }
   });
 
   it('propose_booking은 예매된 좌석이면 거절하고 제안을 만들지 않는다', async () => {
