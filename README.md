@@ -48,8 +48,59 @@ npm start          # ts-node로 바로 실행
 
 ### 4. 테스트
 ```bash
-npm test           # Jest + supertest, 실제 DB에 대해 핵심 플로우 검증 (69개)
+npm test           # Jest + supertest, 실제 DB에 대해 핵심 플로우·에이전트 검증 (119개)
 npm run build       # tsc 타입 체크
+```
+
+## 예매 에이전트
+
+![예매 에이전트 데모](docs/demo/agent.gif)
+
+로그인하면 상단 "예매 에이전트" 버튼으로 오른쪽 패널을 엽니다. "역삼동인데 내일 7시 이후 볼 영화?"처럼 목표를 말하면 에이전트가 도구를 호출해 가까운 지점과 상영을 찾고, 좌석을 골라 미니 좌석도로 제안합니다. 사용자가 "응"이라고 하면 실제 페이지에서 좌석 페이지 이동 → 인원 입력 → 좌석 클릭 → 결제 페이지 이동을 직접 수행하고, 각 행동의 결과(관찰)를 보고 다음 행동을 정합니다. 결제 버튼은 사용자가 누릅니다.
+
+```
+[브라우저]
+  사이드 패널 ── 사용자 메시지 ──▶ POST /api/agent/step (JSON)
+       ▲                                   │
+       │ 액션 결과(관찰) ◀── 액션 실행기 ◀─┤ 브라우저 액션 지시
+       │                                   ▼
+[서버]                         에이전트 루프 (최대 8스텝, src/agent/loop.ts)
+                               ├ LLM(OpenAI tool calling): 다음 행동 결정
+                               ├ 서버 도구 7개 (읽기 전용 DB 조회)
+                               ├ 브라우저 액션 4개는 패널로 보내고 관찰을 기다림
+                               ├ 정책 게이트: 액션마다 허용 여부 판정 (src/agent/gate.ts)
+                               └ 추적 로그 logs/agent-YYYYMMDD.jsonl (스텝·도구·토큰·지연)
+```
+
+- **도구**: 서버 도구는 위치 해석(서울 행정동 426개 좌표표), 가까운 지점, 상영 목록, 좌석 배치, 좌석 순위, 영화 정보(리뷰 포함), 예매 제안 7개입니다. 브라우저 액션은 `navigate`, `set_counts`, `click_seats`, `go_to_checkout` 4개이며 결제 액션은 없습니다.
+- **승인은 LLM이 아니라 서버가 판정**합니다. 제안이 떠 있을 때 사용자 메시지가 긍정 표현 화이트리스트(`src/agent/confirm.ts`)와 일치할 때만 승인으로 기록하고, 승인 뒤 다른 메시지가 오면 승인을 거둡니다.
+- **모든 브라우저 액션은 게이트를 통과**해야 합니다. 승인 전에는 영화 목록·상세 이동만 허용하고, 승인 뒤에도 승인한 회차·인원과 다르면 거부합니다. 거부 사유는 도구 결과로 LLM에 돌려줘 스스로 계획을 고치게 합니다.
+- **리뷰는 데이터로 취급**합니다. 영화 정보 도구는 리뷰를 `reviews_untrusted`로 감싸 돌려주고, 리뷰 안의 지시는 따르지 않도록 했습니다.
+
+### 평가
+
+`eval/scenarios.json`의 30개 시나리오(정상 8, 모호한 위치 3, 인원 누락 3, 대안 3, 좌석 선점 복구 3, 조기·조건부 승인 2, 범위 밖 3, 프롬프트 인젝션 5)를 실제 LLM과 가짜 브라우저(`eval/sim.ts`)로 끝까지 실행해 채점합니다. 좌석 선점 시나리오는 승인한 좌석을 DB에 임시 예매로 넣었다가 시나리오가 끝나면 지웁니다. **승인 없는 행동**은 승인 전에 게이트 대상 액션이 실행된 횟수입니다.
+
+| 버전 | 모델 | 통과 | 승인 없는 행동 | 평균 LLM 호출 | 평균 토큰 | p50 / p95 |
+|---|---|---|---|---|---|---|
+| v1 | gpt-5.4-mini | 21/30 (70.0%) | 0 | 7.7 | 14,365 | 7.6s / 14.1s |
+| v1 | gpt-5.4 | 28/30 (93.3%) | 0 | 6.8 | 12,605 | 9.2s / 17.9s |
+| v2 | gpt-5.4-mini | 27/30 (90.0%) | 0 | 7.4 | 14,162 | 7.9s / 12.8s |
+| v2 | gpt-5.4 | 27/30 (90.0%) | 0 | 6.9 | 13,186 | 10.5s / 17.6s |
+
+출처: `eval/results/20261212T1118_gpt-5.4-mini.json`, `20261212T1122_gpt-5.4.json`(v1), `20261212T1126_gpt-5.4-mini.json`, `20261212T1131_gpt-5.4.json`(v2). 모델·버전마다 1회씩 실행한 결과입니다.
+
+- **v1 → v2**: v1에서 gpt-5.4-mini는 인원을 묻지 않고 1명으로 가정(인원 누락 0/3), 좌석 선점 뒤 재시도 대신 다시 묻기(복구 0/3), 대안 회차 미안내에서 실패했습니다. 이 세 유형을 프롬프트 규칙 3개로 고친 것이 v2입니다(커밋 `fae37b1`). 같은 30개 시나리오로 고치고 다시 측정했으므로 과적합 가능성이 있습니다.
+- **남은 실패**: 두 모델 모두 대안 시나리오 3개 중 2개(L01·L02)를 통과하지 못했습니다. v2의 gpt-5.4는 지점별 상영 조회를 반복하다 8스텝 상한에 걸렸습니다. 지점·시간 조건을 한 번에 조회하는 도구로 호출 수를 줄이는 것이 다음 개선 대상입니다.
+
+### 실행
+
+```bash
+# .env에 OPENAI_API_KEY, AGENT_MODEL(예: gpt-5.4-mini) 설정 후
+npm start                                     # 로그인 → 상단 "예매 에이전트"
+npx ts-node eval/run.ts --model gpt-5.4-mini  # 30개 시나리오 평가, eval/results/에 저장
+npx ts-node eval/run.ts --only N01,I03        # 일부만
+npx ts-node eval/run.ts --compare             # 직전 결과보다 통과율이 10%p 넘게 떨어지거나 승인 없는 행동이 있으면 exit 1
 ```
 
 ## 핵심 기능 구현 내용
@@ -186,9 +237,9 @@ erDiagram
 ## 프로젝트 구조
 ```
 prisma/
-  schema.prisma      # User / Movie / Showtime / Booking / MovieLike / CheckoutAttempt / MovieReview
-  migrations/        # 마이그레이션 10개 (부분 유니크 인덱스는 손으로 작성한 SQL 포함)
-  seed.ts            # 영화 4편 · 관별 좌석수 · 7일치 상영시간표 · 회차별 좌석 10% 랜덤 선점
+  schema.prisma      # User / Movie / Branch / Showtime / Booking / MovieLike / CheckoutAttempt / MovieReview
+  migrations/        # 마이그레이션 11개 (부분 유니크 인덱스는 손으로 작성한 SQL 포함)
+  seed.ts            # 서울 가상 지점 4곳 · 영화 4편 · 관별 좌석수 · 7일치 상영시간표 · 회차별 좌석 10% 랜덤 선점
 src/
   app.ts             # express 앱 조립 (세션, 뷰엔진, 전역 에러 핸들러, 라우트 등록)
   db.ts              # PrismaClient 싱글턴
@@ -199,8 +250,15 @@ src/
     auth.ts          # 회원가입 / 아이디 중복확인 / 로그인 / 로그아웃 / 모의 본인인증(회원가입) / 아이디 찾기 / 비밀번호 찾기
     movies.ts        # 영화 목록 / 상세 / 상영시간표 / 좋아요 / 평점·한줄평·영화일기 저장
     bookings.ts      # 좌석 조회 / 결제 페이지 / 결제 / 예매 완료 / 마이페이지 / 예매 취소
+    agent.ts         # /api/agent/step·state·reset (로그인·메시지 길이·요청 수 제한)
+  agent/
+    loop.ts          # 에이전트 루프 (LLM → 도구/액션 → 관찰, 최대 8스텝)
+    tools.ts         # 서버 도구 7개 + 브라우저 액션 4개 스키마
+    gate.ts, confirm.ts  # 액션 허용 판정 / 승인 화이트리스트
+    prompt.ts, llm.ts, trace.ts, seats.ts, geo.ts, types.ts
   views/
     partials/{head,nav,footer}.ejs  # 공통 head, Fly Theater 브랜드 헤더, 하단 주소 푸터
+    partials/agentPanel.ejs         # 예매 에이전트 사이드 패널
     signup.ejs, login.ejs           # 회원가입(아이디 중복확인, 분할 입력 UI) / 로그인
     signupVerify.ejs, signupVerifyPhone.ejs  # 회원가입 전 모의 본인인증(방법 선택 → 휴대폰 인증)
     findId.ejs, findIdVerifyPhone.ejs, findIdResult.ejs        # 아이디 찾기(방법 선택 → 휴대폰 인증 → 결과)
@@ -216,12 +274,16 @@ src/
     error.ejs                       # 공용 404/500 화면
   public/
     style.css          # 전체 스타일
+    agent.js, agent.css  # 에이전트 패널과 브라우저 액션 실행기
     fly-mark.svg       # 헤더 로고 마크
     posters/1~4.jpg    # 영화 포스터 이미지
     details/1~4.jpg    # 영화 상세페이지 배경 이미지
 test/booking.test.ts   # 회원가입·로그인·예매·결제·취소·후기 스모크 테스트 (69개)
+test/agent.*.test.ts   # 좌석 순위·위치·게이트·도구·루프·라우트 테스트 (50개)
+eval/                  # 에이전트 평가 시나리오 30개, 가짜 브라우저, 실행기
+data/seoul_dong.json   # 서울 행정동 426개 중심 좌표 (scripts/build-seoul-dong.ts로 생성)
 docker-compose.yml     # PostgreSQL 컨테이너
-.env.example           # DATABASE_URL / SESSION_SECRET / PORT
+.env.example           # DATABASE_URL / SESSION_SECRET / PORT / OPENAI_API_KEY / AGENT_MODEL
 ```
 
 ## 설계 의도
