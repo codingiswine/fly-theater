@@ -37,6 +37,11 @@ describe('resolveLocation', () => {
     expect(resolveLocation('성수동', DONGS).ok).toBe(true);
   });
 
+  it('여의도동(법정동)은 행정동 여의동으로 찾는다', () => {
+    const r = resolveLocation('여의도동');
+    expect(r.ok && r.label).toBe('영등포구 여의동');
+  });
+
   it('없는 곳은 빈 후보', () => {
     expect(resolveLocation('판교', DONGS)).toEqual({ ok: false, candidates: [] });
   });

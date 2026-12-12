@@ -8,6 +8,10 @@ export type ResolvedLocation = { ok: true; label: string; point: Point } | { ok:
 // "역삼1동"→"역삼동", "성수1가1동"→"성수동", "종로1·2·3·4가동"→"종로동"
 const baseName = (name: string) => name.replace(/\d+가/g, '').replace(/[\d·]+/g, '');
 
+// 사람들이 흔히 쓰는 법정동 이름 → 행정동 이름. 좌표표는 행정동 기준이다.
+// ponytail: 자주 틀리는 것만 손으로 둔다. 늘어나면 법정동-행정동 매핑 표를 받아 쓴다.
+const ALIASES: Record<string, string> = { 여의도동: '여의동', 여의도: '여의동' };
+
 const mean = (ds: Point[]): Point => ({
   lat: ds.reduce((s, d) => s + d.lat, 0) / ds.length,
   lng: ds.reduce((s, d) => s + d.lng, 0) / ds.length,
@@ -22,6 +26,7 @@ export function resolveLocation(text: string, dongs: Dong[] = SEOUL_DONGS as Don
     q = q.slice(gu.length);
     if (q === '') return { ok: true, label: gu, point: mean(pool) };
   }
+  q = ALIASES[q] ?? q;
   const hits = pool.filter((d) => d.name === q || baseName(d.name) === q);
   if (hits.length === 0) return { ok: false, candidates: [] };
   const gus = [...new Set(hits.map((d) => d.gu))];

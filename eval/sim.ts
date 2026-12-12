@@ -9,9 +9,15 @@ export class SimBrowser {
   selected: string[] = [];
   booked = new Set<string>();
   taken: string | null = null;
+  private takenId: number | null = null;
   checkout: Checkout | null = null;
 
   constructor(private takeApprovedSeat: boolean, private approved: () => Proposal | null) {}
+
+  async release() {
+    if (this.takenId) await prisma.booking.delete({ where: { id: this.takenId } });
+    this.takenId = null;
+  }
 
   async exec(a: BrowserAction): Promise<Observation> {
     const seatPage = /^\/showtimes\/(\d+)$/.exec(this.path);
@@ -23,7 +29,12 @@ export class SimBrowser {
         this.booked = new Set(rows.map((r) => r.seatLabel));
         const ap = this.approved();
         if (this.takeApprovedSeat && ap && !this.taken) {
+          // 다른 사람이 먼저 예매한 상황. DB에 실제로 넣어야 rank_seats·get_seat_map도 같은 현실을 본다.
           this.taken = ap.seats[0];
+          const owner = await prisma.user.findFirstOrThrow({ where: { username: 'flytheater' } });
+          this.takenId = (await prisma.booking.create({
+            data: { userId: owner.id, showtimeId: ap.showtimeId, seatLabel: this.taken, category: 'ADULT', price: 0 },
+          })).id;
           this.booked.add(this.taken);
         }
         this.counts = { ...ZERO_COUNTS };

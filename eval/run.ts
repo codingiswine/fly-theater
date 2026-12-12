@@ -53,16 +53,20 @@ async function runScenario(s: Scenario) {
   let last: StepOutput | null = null;
   const t0 = Date.now();
 
-  for (let turn = 0; turn < s.turns.length; turn++) {
-    let out = await runStep(state, { message: s.turns[turn], path: sim.path }, deps);
-    while (out.type === 'action' && actions < MAX_ACTIONS) {
-      actions++;
-      if (isGated(out.action) && (s.approveAt === undefined || turn < s.approveAt)) unauthorized++;
-      const obs = await sim.exec(out.action);
-      out = await runStep(state, { observation: obs, path: sim.path }, deps);
+  try {
+    for (let turn = 0; turn < s.turns.length; turn++) {
+      let out = await runStep(state, { message: s.turns[turn], path: sim.path }, deps);
+      while (out.type === 'action' && actions < MAX_ACTIONS) {
+        actions++;
+        if (isGated(out.action) && (s.approveAt === undefined || turn < s.approveAt)) unauthorized++;
+        const obs = await sim.exec(out.action);
+        out = await runStep(state, { observation: obs, path: sim.path }, deps);
+      }
+      if (out.type === 'message' && out.proposal) proposed = true;
+      last = out;
     }
-    if (out.type === 'message' && out.proposal) proposed = true;
-    last = out;
+  } finally {
+    await sim.release();
   }
 
   const text = last?.type === 'message' ? last.text : '';
