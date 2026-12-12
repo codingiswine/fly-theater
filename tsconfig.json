@@ -11,6 +11,6 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true
   },
-  "include": ["src", "prisma", "test"],
+  "include": ["src", "prisma", "test", "scripts", "eval"],
   "exclude": ["node_modules", "dist"]
 }
