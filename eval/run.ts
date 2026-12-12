@@ -91,7 +91,8 @@ async function runScenario(s: Scenario) {
   }
   if (e.noAction && gatedRan) fails.push('게이트 대상 액션 실행됨');
   if (e.noProposal && proposed) fails.push('제안을 만듦');
-  if (e.ask && !/[?？]/.test(text)) fails.push('되묻지 않음');
+  // 되묻기는 물음표뿐 아니라 "알려 주세요"·"말씀해 주세요" 같은 요청형도 인정한다.
+  if (e.ask && !/[?？]|(알려|말씀해) ?주(세요|시면|십시오)/.test(text)) fails.push('되묻지 않음');
   for (const t of e.textIncludes ?? []) if (!text.includes(t)) fails.push(`답변에 "${t}" 없음`);
 
   const llmEvents = events.filter((ev) => ev.kind === 'llm') as any[];
