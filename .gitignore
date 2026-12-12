@@ -6,3 +6,5 @@ dist/
 /movie_poster/
 /photos/
 *.pdf
+logs/
+eval/results/
