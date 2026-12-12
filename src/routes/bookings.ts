@@ -58,7 +58,7 @@ export const CATEGORY_LABELS: Record<TicketCategory, string> = {
 // Generates row-major seat labels for `totalSeats` seats, `cols` per row.
 // The last row is partial when totalSeats isn't a clean multiple of cols
 // (e.g. 67 seats / 14 cols -> 4 full rows + a final row of 11).
-function seatLabels(totalSeats: number, cols: number): string[] {
+export function seatLabels(totalSeats: number, cols: number): string[] {
   const labels: string[] = [];
   let remaining = totalSeats;
   let r = 0;
@@ -85,7 +85,7 @@ function sortSeatLabels(labels: string[]): string[] {
 // 모든 상영관의 맨 앞줄(A) 가운데 두 자리는 우대(장애인) 전용석으로 지정한다.
 // 한 줄이 너무 좁으면(예: 2열) "가운데 두 자리"가 앞줄 전체가 되어버려 의미가
 // 없으므로, 실제 상영관 규모(4열 이상)에서만 적용한다.
-function priorityDisabledSeats(cols: number): Set<string> {
+export function priorityDisabledSeats(cols: number): Set<string> {
   if (cols < 4) return new Set();
   const mid = Math.floor(cols / 2);
   return new Set([`A${mid}`, `A${mid + 1}`]);
@@ -138,7 +138,7 @@ type OrderCheck =
 
 // 좌석/인원 조합이 이 회차에 대해 유효한지 확인한다. 좌석 페이지 → 결제 페이지 →
 // 결제 세 단계에서 같은 규칙을 써야 해서 한 곳으로 모았다.
-async function validateOrder(
+export async function validateOrder(
   showtimeId: number,
   rawSeats: unknown,
   rawCounts: { adultCount: unknown; teenCount: unknown; seniorCount: unknown; disabledCount: unknown }
