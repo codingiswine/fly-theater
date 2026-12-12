@@ -5,6 +5,7 @@ import path from 'path';
 import { authRouter } from './routes/auth';
 import { moviesRouter } from './routes/movies';
 import { bookingsRouter } from './routes/bookings';
+import { agentRouter } from './routes/agent';
 
 export const app = express();
 
@@ -40,6 +41,7 @@ app.get('/support', (_req, res) => res.render('support'));
 app.use(authRouter);
 app.use(moviesRouter);
 app.use(bookingsRouter);
+app.use(agentRouter);
 
 // 어느 라우트에도 걸리지 않은 주소. 두면 Express 기본 404("Cannot GET /...")가
 // 영문 맨 텍스트로 나가서, 사이트를 벗어난 것처럼 보인다.
