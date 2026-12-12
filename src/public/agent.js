@@ -52,16 +52,13 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  function describe(a) {
-    if (a.type === 'navigate') return '이동: ' + a.path;
-    if (a.type === 'set_counts') return '인원 입력';
-    if (a.type === 'click_seats') return '좌석 선택: ' + a.seats.join(', ');
-    return '결제 페이지로 이동';
-  }
+  function here() { return location.pathname + location.search; }
 
+  // 요청마다 지금 화면을 읽어 같이 보낸다. 스냅샷이 ref를 새로 매기므로 서버가 고른 ref는 이 화면 기준이다.
   function post(body) {
     busy = true;
-    body.path = location.pathname;
+    body.path = here();
+    body.snapshot = window.agentSnapshot(document);
     return fetch('/api/agent/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); })
       .then(handle)
@@ -74,7 +71,7 @@
     post({ message: text });
   }
   function observe(ok, detail) {
-    post({ observation: { ok: ok, detail: detail, path: location.pathname } });
+    post({ observation: { ok: ok, detail: detail, path: here() } });
   }
 
   function handle(out) {
@@ -85,50 +82,35 @@
       if (out.proposal) renderProposal(out.proposal);
       return;
     }
-    add('action', describe(out.action));
-    setTimeout(function () { execute(out.action); }, 400); // 사용자가 무엇을 하는지 볼 수 있게 잠깐 둔다
+    var a = out.action;
+    add('action', a.note || (a.type === 'navigate' ? '이동: ' + a.path : '클릭'));
+    setTimeout(function () { execute(a); }, 400); // 사용자가 무엇을 하는지 볼 수 있게 잠깐 둔다
   }
 
-  function onSeatPage() { return typeof window.goToCheckout === 'function' && document.getElementById('resetBtn'); }
+  // 페이지가 넘어가기 시작하면 관찰은 새 페이지가 열린 뒤 보낸다(agentPending).
+  var leaving = false;
+  window.addEventListener('beforeunload', function () { leaving = true; });
 
   function execute(a) {
+    store('agentPending', '1');
     if (a.type === 'navigate') {
-      store('agentPending', '1');
       location.href = a.path;
       return;
     }
-    if (!onSeatPage()) return observe(false, '좌석 페이지가 아니다: ' + location.pathname);
-
-    if (a.type === 'set_counts') {
-      document.getElementById('resetBtn').click();
-      ['ADULT', 'TEEN', 'SENIOR', 'DISABLED'].forEach(function (cat) {
-        for (var i = 0; i < (a.counts[cat] || 0); i++) {
-          document.querySelector('.counter-btn[data-category="' + cat + '"][data-delta="1"]').click();
-          var confirm = document.querySelector('.modal-confirm[data-confirm="' + cat + '"]');
-          if (confirm && confirm.closest('.modal-overlay').style.display === 'flex') confirm.click();
-        }
-      });
-      var got = ['ADULT', 'TEEN', 'SENIOR', 'DISABLED'].map(function (c) { return c + '=' + document.getElementById('count-' + c).textContent; }).join(', ');
-      return observe(true, '인원 입력 완료: ' + got);
+    var el = document.querySelector('[data-agent-ref="' + a.ref + '"]');
+    if (!el) {
+      store('agentPending', null);
+      return observe(false, '화면에서 ref ' + a.ref + ' 요소를 찾지 못했다.');
     }
-
-    if (a.type === 'click_seats') {
-      window.selectedSeats.slice().forEach(function (l) { document.querySelector('.seat[data-label="' + l + '"]').click(); });
-      var missing = a.seats.filter(function (l) { return !document.querySelector('.seat[data-label="' + l + '"]'); });
-      if (missing.length) return observe(false, '선택할 수 없는 좌석(이미 예매됨): ' + missing.join(','));
-      // 좌석 클릭마다 페이지가 오류를 지우므로(clearError) 오류는 한 번 누를 때마다 확인한다.
+    el.click();
+    // 같은 페이지 안에서 바뀌는 클릭(인원·좌석·모달)은 화면이 반영될 때까지 잠깐 기다렸다가 새 화면을 보낸다.
+    setTimeout(function () {
+      if (leaving) return;
+      store('agentPending', null);
       var err = document.getElementById('bookError');
-      for (var i = 0; i < a.seats.length; i++) {
-        document.querySelector('.seat[data-label="' + a.seats[i] + '"]').click();
-        if (err.style.display !== 'none') return observe(false, a.seats[i] + ': ' + err.textContent);
-      }
-      return observe(true, '좌석 선택 완료: ' + window.selectedSeats.join(','));
-    }
-
-    if (a.type === 'go_to_checkout') {
-      store('agentPending', '1');
-      window.goToCheckout();
-    }
+      var msg = err && err.style.display !== 'none' ? err.textContent.trim() : '';
+      observe(!msg, msg ? '화면 오류: ' + msg : '눌렀다: ' + (a.note || 'ref ' + a.ref));
+    }, 300);
   }
 
   var toggle = document.getElementById('agentToggle');
@@ -152,7 +134,7 @@
     if (store('agentPending') === '1') {
       store('agentPending', null);
       setOpen(true);
-      observe(true, '페이지 도착: ' + location.pathname + ' (' + document.title + ')');
+      observe(true, '페이지 도착: ' + here() + ' (' + document.title + ')');
     }
   });
 })();
