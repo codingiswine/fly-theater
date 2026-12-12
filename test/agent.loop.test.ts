@@ -65,6 +65,13 @@ describe('runStep', () => {
     expect(state.approved).toBeNull();
   });
 
+  it('승인 뒤 사용자가 다른 말을 하면 승인을 거두고 액션을 막는다', async () => {
+    const state = { ...newState(), approved: proposal };
+    const out = await runStep(state, { message: '잠깐 취소해', path: '/showtimes/10' }, deps(scripted([call('click_seats', { seats: ['C7', 'C8'] }), say('취소했어요')])));
+    expect(state.approved).toBeNull();
+    expect(out.type).toBe('message');
+  });
+
   it('한 응답에 tool_call이 여러 개 와도 응답 없는 tool_call을 남기지 않는다', async () => {
     const state = newState();
     const two: LlmReply = {

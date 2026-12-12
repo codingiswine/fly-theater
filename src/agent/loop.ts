@@ -45,6 +45,11 @@ function takeInput(state: AgentState, input: StepInput) {
     state.pending = null;
   }
   state.messages.push({ role: 'user', content: input.message });
+  if (state.approved && !isAffirmative(input.message)) {
+    // 승인 뒤에 다른 말을 하면("취소해", "다른 자리로") 승인을 거둔다. 다시 하려면 새 제안 + 새 승인.
+    state.approved = null;
+    state.messages.push({ role: 'system', content: '[서버] 사용자가 새 메시지를 보내 이전 승인이 취소됐다. 브라우저 행동 전에 다시 제안하고 승인을 받아라.' });
+  }
   if (state.proposal && isAffirmative(input.message)) {
     state.approved = state.proposal;
     state.proposal = null;
